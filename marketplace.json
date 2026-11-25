@@ -9,7 +9,7 @@
     },
     {
       "name": "animesalt",
-      "version": "1.0.9",
+      "version": "1.0.10",
       "description": "Multi-server Hindi, Tamil, Telugu, English & Japanese dubbed/subbed anime streaming (animesalt.cx + animesalt.ro).",
       "MinAppVersion": "12.0.2",
       "disabled": false
