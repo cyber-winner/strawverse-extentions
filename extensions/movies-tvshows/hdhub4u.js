@@ -131,6 +131,12 @@ function nodeHttpsStreamAdapter(config) {
         } else if (hostLower.includes("bingr")) {
           flatHeaders["Referer"] = "https://bingr.one/";
           flatHeaders["Origin"] = "https://bingr.one";
+        } else if (hostLower.includes("pingora.fyi")) {
+          flatHeaders["Referer"] = `${baseUrl}/search.html`;
+          flatHeaders["Origin"] = baseUrl;
+          if (!flatHeaders["Accept"]) {
+            flatHeaders["Accept"] = "application/json, text/plain, */*";
+          }
         } else {
           flatHeaders["Referer"] = `${baseUrl}/`;
         }
@@ -277,83 +283,142 @@ function nodeHttpsStreamAdapter(config) {
 function installStreamProxyInterceptor() {
   if (!global.axios || !global.axios.interceptors?.request) return;
 
-  if (global.__strawverseStreamInterceptorId !== undefined) {
+  if (global.__strawverseStreamInterceptor_hdhub4u !== undefined) {
     try {
-      global.axios.interceptors.request.eject(global.__strawverseStreamInterceptorId);
+      global.axios.interceptors.request.eject(
+        global.__strawverseStreamInterceptor_hdhub4u,
+      );
     } catch (_) {}
   }
 
-  global.__strawverseStreamInterceptorId = global.axios.interceptors.request.use(
-    (config) => {
-      try {
-        const urlStr = String(config.url || "").toLowerCase();
-        const isMediaStream =
-          config.responseType === "stream" ||
-          urlStr.includes(".m3u8") ||
-          urlStr.includes(".ts") ||
-          urlStr.includes(".m4s") ||
-          urlStr.includes(".mp4") ||
-          urlStr.includes("#video.mp4") ||
-          urlStr.includes("gothamnet") ||
-          urlStr.includes("uprising") ||
-          urlStr.includes("furiosamedia") ||
-          urlStr.includes("/range/") ||
-          urlStr.includes("playdrive") ||
-          urlStr.includes("play4u") ||
-          urlStr.includes("hdstream") ||
-          urlStr.includes("streamwish") ||
-          urlStr.includes("streamtape") ||
-          urlStr.includes("mixdrop") ||
-          urlStr.includes("filelions") ||
-          urlStr.includes("vidbasic") ||
-          urlStr.includes("vidmoly") ||
-          urlStr.includes("sssrr.org") ||
-          urlStr.includes("abyss") ||
-          urlStr.includes("nekomux") ||
-          urlStr.includes("flixcloud") ||
-          urlStr.includes("rundowncdn") ||
-          urlStr.includes("fetch9") ||
-          urlStr.includes("r2.1hanime.com") ||
-          urlStr.includes("htstreaming.com") ||
-          urlStr.includes("nhplayer.com") ||
-          urlStr.includes("vidrift") ||
-          urlStr.includes("hakunaymatata") ||
-          urlStr.includes("rousav") ||
-          urlStr.includes("vidbolt") ||
-          urlStr.includes("cinezo") ||
-          urlStr.includes("vidy") ||
-          urlStr.includes("lightspeed") ||
-          urlStr.includes("vidly");
+  global.__strawverseStreamInterceptor_hdhub4u =
+    global.axios.interceptors.request.use(
+      (config) => {
+        try {
+          const urlStr = String(config.url || "").toLowerCase();
+          const isMediaStream =
+            config.responseType === "stream" ||
+            urlStr.includes(".m3u8") ||
+            urlStr.includes(".ts") ||
+            urlStr.includes(".m4s") ||
+            urlStr.includes(".mp4") ||
+            urlStr.includes("#video.mp4") ||
+            urlStr.includes("gothamnet") ||
+            urlStr.includes("uprising") ||
+            urlStr.includes("furiosamedia") ||
+            urlStr.includes("/range/") ||
+            urlStr.includes("playdrive") ||
+            urlStr.includes("play4u") ||
+            urlStr.includes("hdstream") ||
+            urlStr.includes("streamwish") ||
+            urlStr.includes("streamtape") ||
+            urlStr.includes("mixdrop") ||
+            urlStr.includes("filelions") ||
+            urlStr.includes("vidbasic") ||
+            urlStr.includes("vidmoly") ||
+            urlStr.includes("sssrr.org") ||
+            urlStr.includes("abyss") ||
+            urlStr.includes("nekomux") ||
+            urlStr.includes("flixcloud") ||
+            urlStr.includes("rundowncdn") ||
+            urlStr.includes("fetch9") ||
+            urlStr.includes("r2.1hanime.com") ||
+            urlStr.includes("htstreaming.com") ||
+            urlStr.includes("nhplayer.com") ||
+            urlStr.includes("vidrift") ||
+            urlStr.includes("hakunaymatata") ||
+            urlStr.includes("rousav") ||
+            urlStr.includes("vidbolt") ||
+            urlStr.includes("cinezo") ||
+            urlStr.includes("vidy") ||
+            urlStr.includes("lightspeed") ||
+            urlStr.includes("vidly");
 
-        const isTarget =
-          isMediaStream ||
-          urlStr.includes("hdhub4u.cl") ||
-          urlStr.includes("playdrive.vip") ||
-          urlStr.includes("play4u.org") ||
-          urlStr.includes("gothamnet.vip") ||
-          urlStr.includes("uprising.best") ||
-          urlStr.includes("furiosamedia.vip");
+          const isSearchApi = urlStr.includes("search.pingora.fyi");
+          const isTarget =
+            isMediaStream ||
+            isSearchApi ||
+            urlStr.includes("hdhub4u.") ||
+            urlStr.includes("playdrive.vip") ||
+            urlStr.includes("play4u.org") ||
+            urlStr.includes("gothamnet.vip") ||
+            urlStr.includes("uprising.best") ||
+            urlStr.includes("furiosamedia.vip");
 
-        if (isTarget) {
-          config.strawverseDirectHttp = true;
-          config._forceNativeBridge = false;
+          if (isTarget) {
+            config.strawverseDirectHttp = true;
+            config._forceNativeBridge = false;
 
-          if (isMediaStream) {
-            config.adapter = nodeHttpsStreamAdapter;
+            if (isMediaStream || isSearchApi) {
+              config.adapter = nodeHttpsStreamAdapter;
+            }
           }
-        }
-      } catch (_) {}
-      return config;
-    },
-    (err) => Promise.reject(err)
-  );
+        } catch (_) {}
+        return config;
+      },
+      (err) => Promise.reject(err),
+    );
 }
 
 try {
   installStreamProxyInterceptor();
 } catch (_) {}
 
-const baseUrl = "https://new14.hdhub4u.cl";
+let baseUrl = "https://new17.hdhub4u.cl";
+const BASE_URL_CANDIDATES = [
+  "https://new17.hdhub4u.cl",
+  "https://new16.hdhub4u.cl",
+  "https://new15.hdhub4u.cl",
+  "https://new14.hdhub4u.cl",
+];
+let baseUrlResolvedAt = 0;
+const BASE_URL_TTL_MS = 30 * 60 * 1000;
+
+async function resolveActiveBaseUrl() {
+  if (baseUrlResolvedAt && Date.now() - baseUrlResolvedAt < BASE_URL_TTL_MS) {
+    return baseUrl;
+  }
+
+  for (const candidate of [baseUrl, ...BASE_URL_CANDIDATES]) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`${candidate}/`, {
+        method: "GET",
+        redirect: "follow",
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+        },
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (res && res.status >= 200 && res.status < 400 && res.url) {
+        const finalOrigin = new URL(res.url).origin;
+        if (finalOrigin.includes("hdhub4u.")) {
+          baseUrl = finalOrigin;
+          baseUrlResolvedAt = Date.now();
+          if (typeof headerRules !== "undefined" && Array.isArray(headerRules)) {
+            for (const rule of headerRules) {
+              if (rule?.headers?.Referer && rule.headers.Referer.includes("hdhub4u")) {
+                rule.headers.Referer = `${baseUrl}/`;
+                if (rule.headers.Origin) rule.headers.Origin = baseUrl;
+              }
+            }
+          }
+          return baseUrl;
+        }
+      }
+    } catch (_) {
+      // Try next mirror candidate
+    }
+  }
+
+  baseUrlResolvedAt = Date.now();
+  return baseUrl;
+}
+
 const searchApiUrl =
   "https://search.pingora.fyi/collections/post/documents/search";
 
@@ -364,12 +429,18 @@ const PA_PREFIX = "pa!~";
 // Declarative header rules for HDHub4u and its CDNs
 const headerRules = [
   {
-    match: ["hdhub4u.cl", "hdhub4u.ec", "hdhub4u.deal"],
+    match: [
+      "hdhub4u.cl",
+      "hdhub4u.ec",
+      "hdhub4u.deal",
+      "hdhub4u.free",
+      "hdhub4u.tv",
+    ],
     headers: {
       Referer: `${baseUrl}/`,
       Origin: baseUrl,
       "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     },
   },
   {
@@ -450,6 +521,8 @@ const bypassDomains = [
   "hdhub4u.cl",
   "hdhub4u.ec",
   "hdhub4u.deal",
+  "hdhub4u.free",
+  "hdhub4u.tv",
   "playdrive.vip",
   "play4u.org",
   "gothamnet.vip",
@@ -475,24 +548,34 @@ const _global =
 // ────────────────────────────────────────────
 
 async function httpGet(url, options = {}) {
+  const isSearchApi = String(url).includes("search.pingora.fyi");
   if (_global.axios) {
     try {
       const axiosRes = await _global.axios.get(url, options);
-      return {
-        data: axiosRes.data,
-        status: axiosRes.status,
-        headers: axiosRes.headers,
-      };
+      let data = axiosRes.data;
+      if (isSearchApi && typeof data === "string") {
+        try {
+          data = JSON.parse(data);
+        } catch (_) {}
+      }
+      if (!isSearchApi || (data && typeof data === "object" && Array.isArray(data.hits))) {
+        return {
+          data,
+          status: axiosRes.status,
+          headers: axiosRes.headers,
+        };
+      }
     } catch (_) {
-      // Fall through to native fetch
+      // Fall through to native fetch / node https fallback
     }
   }
 
   const headers = {
     "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-    Accept:
-      "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    Accept: isSearchApi
+      ? "application/json, text/plain, */*"
+      : "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
     ...(options.headers || {}),
   };
@@ -509,10 +592,21 @@ async function httpGet(url, options = {}) {
     } catch (_) {
       data = text;
     }
-    return { data, status: res.status, headers: res.headers };
+    if (!isSearchApi || (data && typeof data === "object" && Array.isArray(data.hits))) {
+      return { data, status: res.status, headers: res.headers };
+    }
+  } catch (_) {
+    // Try direct node https fallback below
   } finally {
     clearTimeout(timer);
   }
+
+  return nodeHttpsStreamAdapter({
+    url,
+    method: "GET",
+    headers,
+    timeout: timeoutMs,
+  });
 }
 
 // ────────────────────────────────────────────
@@ -542,22 +636,40 @@ function normalizePage(arg) {
   return 1;
 }
 
+function decodeHtmlEntities(str) {
+  if (!str || typeof str !== "string") return "";
+  return str
+    .replace(/&#0?38;/g, "&")
+    .replace(/&amp;/g, "&")
+    .replace(/&#8211;|&ndash;/g, "–")
+    .replace(/&#8212;|&mdash;/g, "—")
+    .replace(/&#8217;|&#0?39;|&apos;/g, "'")
+    .replace(/&#8220;|&#8221;|&quot;/g, '"')
+    .replace(/&#(\d+);/g, (m, code) => {
+      const n = parseInt(code, 10);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff
+        ? String.fromCodePoint(n)
+        : m;
+    });
+}
+
 /**
  * Extract clean movie/series title from HDHub4u post title.
  * e.g. "Deadpool & Wolverine (2024) BluRay [Hindi (ORG 5.1) & English] ..." → "Deadpool & Wolverine"
  */
 function extractCleanTitle(rawTitle) {
   if (!rawTitle) return "";
-  let t = rawTitle
-    .replace(/&#0?38;/g, "&")
-    .replace(/&amp;/g, "&")
-    .replace(/&#8211;/g, "–")
-    .replace(/&#8217;/g, "'");
-  // Cut off at year in parentheses or quality markers
-  const cutMatch = t.match(
-    /^(.+?)\s*(?:\(\d{4}\)|\d{4}\s|BluRay|WEB-?DL|WEB-?Rip|HDRip|HDTC|HDCAM|DVDRip|\[)/i,
+  let t = decodeHtmlEntities(rawTitle);
+  // Prefer cutting at parenthesized release year or quality tag so title years like "2049" stay intact
+  const parenOrTagMatch = t.match(
+    /^(.+?)\s*(?:\(\d{4}\)|BluRay|WEB-?DL|WEB-?Rip|HDRip|HDTC|HDCAM|DVDRip|HQ-HDTC|\[)/i,
   );
-  if (cutMatch) t = cutMatch[1];
+  if (parenOrTagMatch) {
+    t = parenOrTagMatch[1];
+  } else {
+    const bareYearMatch = t.match(/^(.+?)\s+(?:19|20)\d{2}\b/);
+    if (bareYearMatch) t = bareYearMatch[1];
+  }
   return t.trim();
 }
 
@@ -755,7 +867,13 @@ function isRelevantMatch(itemTitle, query) {
     .replace(/\s+/g, " ")
     .trim();
 
+  if (!cleanT || !cleanQ) return false;
   if (cleanT.includes(cleanQ)) return true;
+
+  // Handle spaced vs compound/hyphenated titles ("bat man" <-> "Batman", "spider man" <-> "Spider-Man")
+  const compactT = cleanT.replace(/\s+/g, "");
+  const compactQ = cleanQ.replace(/\s+/g, "");
+  if (compactQ.length >= 4 && compactT.includes(compactQ)) return true;
 
   const allQWords = cleanQ.split(" ").filter((w) => w.length > 0);
   const significantQWords = allQWords.filter((w) => !STOP_WORDS.has(w));
@@ -788,23 +906,80 @@ function isRelevantMatch(itemTitle, query) {
   }
 }
 
-function calculateRelevance(itemTitle, query) {
+function calculateRelevance(itemTitle, query, meta = null) {
   const t = (itemTitle || "").toLowerCase().trim();
   const q = (query || "").toLowerCase().trim();
-  if (!t || !q) return 0;
-  if (t === q) return 1000;
-  if (t.startsWith(q)) return 600;
-  if (t.includes(q)) return 400;
+  if (!q) return 0;
 
-  const qWords = q.split(/\s+/).filter((w) => w.length > 1);
-  const tWords = t.split(/\s+/).filter((w) => w.length > 1);
-  if (qWords.length === 0 || tWords.length === 0) return 0;
+  let score = 0;
+  if (t) {
+    const cleanT = t
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const cleanQ = q
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const compactT = cleanT.replace(/\s+/g, "");
+    const compactQ = cleanQ.replace(/\s+/g, "");
 
-  let matches = 0;
-  for (const w of qWords) {
-    if (tWords.includes(w) || t.includes(w)) matches++;
+    if (t === q || cleanT === cleanQ) score = 1000;
+    else if (compactQ && compactT === compactQ) score = 920;
+    else if (t.startsWith(q) || cleanT.startsWith(cleanQ)) score = 700;
+    else if (t.includes(q) || cleanT.includes(cleanQ)) score = 500;
+    else if (compactQ.length >= 4 && compactT.includes(compactQ)) score = 450;
+    else {
+      const qWords = cleanQ.split(/\s+/).filter((w) => w.length > 1);
+      const tWords = cleanT.split(/\s+/).filter((w) => w.length > 1);
+      if (qWords.length > 0 && tWords.length > 0) {
+        let matches = 0;
+        for (const w of qWords) {
+          if (tWords.includes(w) || cleanT.includes(w)) matches++;
+        }
+        score = (matches / qWords.length) * 350;
+      }
+    }
   }
-  return (matches / qWords.length) * 350;
+
+  if (meta) {
+    if (meta.imdbId && meta.imdbId.toLowerCase() === q) score += 800;
+    if (meta.people && meta.people.includes(q)) score += 180;
+    if (meta.categories && meta.categories.includes(q)) score += 120;
+  }
+  return score;
+}
+
+async function queryTypesenseSearch(searchQuery, pageNum, activeBase, perPage = 20) {
+  const apiUrl = new URL(searchApiUrl);
+  apiUrl.searchParams.set("q", searchQuery);
+  apiUrl.searchParams.set(
+    "query_by",
+    "post_title,category,stars,director,imdb_id",
+  );
+  apiUrl.searchParams.set("query_by_weights", "4,2,2,2,4");
+  apiUrl.searchParams.set("sort_by", "_text_match:desc,sort_by_date:desc");
+  apiUrl.searchParams.set("per_page", String(perPage));
+  apiUrl.searchParams.set("limit", String(perPage));
+  apiUrl.searchParams.set("highlight_fields", "none");
+  apiUrl.searchParams.set("use_cache", "true");
+  apiUrl.searchParams.set("page", String(pageNum));
+
+  const res = await httpGet(apiUrl.toString(), {
+    headers: {
+      Referer: `${activeBase}/search.html`,
+      Origin: activeBase,
+      Accept: "application/json, text/plain, */*",
+    },
+  });
+
+  let data = res.data;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch (_) {}
+  }
+  return data && typeof data === "object" ? data : {};
 }
 
 // ────────────────────────────────────────────
@@ -834,45 +1009,63 @@ async function SearchAnime(query, page = 1) {
     };
   }
 
+  const perPage = 20;
+
   try {
-    const apiUrl = new URL(searchApiUrl);
-    apiUrl.searchParams.set("q", searchQuery);
-    apiUrl.searchParams.set(
-      "query_by",
-      "post_title,category,stars,director,imdb_id",
+    const activeBase = await resolveActiveBaseUrl();
+    const data = await queryTypesenseSearch(
+      searchQuery,
+      pageNum,
+      activeBase,
+      perPage,
     );
-    apiUrl.searchParams.set("query_by_weights", "4,2,2,2,4");
-    apiUrl.searchParams.set("sort_by", "sort_by_date:desc");
-    apiUrl.searchParams.set("limit", "20");
-    apiUrl.searchParams.set("highlight_fields", "none");
-    apiUrl.searchParams.set("use_cache", "true");
-    apiUrl.searchParams.set("page", String(pageNum));
 
-    const res = await httpGet(apiUrl.toString(), {
-      headers: {
-        Referer: `${baseUrl}/search.html`,
-        Origin: baseUrl,
-      },
-    });
+    const primaryHits = Array.isArray(data.hits) ? data.hits : [];
+    let effectiveFound = Number(data.found) || 0;
+    const combinedHits = [...primaryHits];
 
-    const data = typeof res.data === "object" ? res.data : {};
-    if (!data.hits || !Array.isArray(data.hits)) {
+    // Hyphenated franchise query fallback (e.g. "spider man" -> "spider-man" yields 14 vs 1)
+    if (
+      effectiveFound < 5 &&
+      /\s/.test(searchQuery) &&
+      !searchQuery.includes("-") &&
+      searchQuery.split(/\s+/).length <= 4
+    ) {
+      const hyphenQuery = searchQuery.replace(/\s+/g, "-");
+      const variantData = await queryTypesenseSearch(
+        hyphenQuery,
+        pageNum,
+        activeBase,
+        perPage,
+      ).catch(() => ({}));
+      const variantHits = Array.isArray(variantData.hits) ? variantData.hits : [];
+      const variantFound = Number(variantData.found) || 0;
+      if (variantFound > effectiveFound) {
+        effectiveFound = variantFound;
+      }
+      if (variantHits.length > 0) {
+        combinedHits.push(...variantHits);
+      }
+    }
+
+    if (combinedHits.length === 0) {
+      const totalPages =
+        effectiveFound > 0 ? Math.max(1, Math.ceil(effectiveFound / perPage)) : 0;
       return {
         results: [],
         hasNextPage: false,
         currentPage: pageNum,
-        totalPages: 0,
+        current_page: pageNum,
+        page: pageNum,
+        totalPages,
       };
     }
 
-    const totalFound = data.found || 0;
-    const totalPages = Math.max(1, Math.ceil(totalFound / 20));
-    const hasNext = pageNum < totalPages;
-
-    const results = [];
+    const totalPages = Math.max(1, Math.ceil(effectiveFound / perPage));
+    const entries = [];
     const seenIds = new Set();
 
-    for (const hit of data.hits) {
+    for (const hit of combinedHits) {
       const doc = hit.document || {};
       if (!doc.permalink || !doc.post_title) continue;
 
@@ -880,7 +1073,7 @@ async function SearchAnime(query, page = 1) {
       if (!slug || seenIds.has(slug)) continue;
       seenIds.add(slug);
 
-      const rawTitle = doc.post_title || "";
+      const rawTitle = decodeHtmlEntities(doc.post_title || "");
       const cleanTitle = extractCleanTitle(rawTitle);
       const year = extractYear(rawTitle);
       const series = isSeries(rawTitle, slug);
@@ -890,32 +1083,54 @@ async function SearchAnime(query, page = 1) {
           ? `https://image.tmdb.org/t/p/w342/${doc.imdb_id}`
           : null);
 
-      results.push({
-        id: slug,
-        title: rawTitle,
-        image: thumbnail,
-        type: series ? "TV" : "Movie",
-        subDub: "Dub",
-        releaseYear: year,
-        status: series ? "Unknown" : "Completed",
+      const people = [
+        ...(Array.isArray(doc.stars) ? doc.stars : []),
+        ...(Array.isArray(doc.director) ? doc.director : []),
+      ]
+        .join(" ")
+        .toLowerCase();
+      const categories = (Array.isArray(doc.category) ? doc.category : [])
+        .join(" ")
+        .toLowerCase();
+      const imdbId = String(doc.imdb_id || "").trim();
+
+      entries.push({
+        item: {
+          id: slug,
+          title: rawTitle,
+          image: thumbnail,
+          type: series ? "TV" : "Movie",
+          subDub: "Dub",
+          releaseYear: year,
+          status: series ? "Unknown" : "Completed",
+        },
+        cleanTitle,
+        meta: { people, categories, imdbId },
       });
     }
 
-    // Relevance filter and sort
-    const filteredResults = results.filter((r) =>
-      isRelevantMatch(extractCleanTitle(r.title), searchQuery),
+    const filteredEntries = entries.filter(
+      (entry) =>
+        isRelevantMatch(entry.cleanTitle, searchQuery) ||
+        isRelevantMatch(entry.meta.people, searchQuery) ||
+        isRelevantMatch(entry.meta.categories, searchQuery) ||
+        (entry.meta.imdbId &&
+          entry.meta.imdbId.toLowerCase() === searchQuery.toLowerCase()),
     );
-    filteredResults.sort((a, b) => {
-      const cleanA = extractCleanTitle(a.title);
-      const cleanB = extractCleanTitle(b.title);
-      return (
-        calculateRelevance(cleanB, searchQuery) -
-        calculateRelevance(cleanA, searchQuery)
-      );
+
+    const activeEntries = filteredEntries.length > 0 ? filteredEntries : entries;
+    activeEntries.sort((a, b) => {
+      const scoreDiff =
+        calculateRelevance(b.cleanTitle, searchQuery, b.meta) -
+        calculateRelevance(a.cleanTitle, searchQuery, a.meta);
+      return scoreDiff;
     });
 
+    const results = activeEntries.map((entry) => entry.item);
+    const hasNext = pageNum < totalPages && results.length > 0;
+
     return {
-      results: filteredResults.length > 0 ? filteredResults : results,
+      results,
       hasNextPage: hasNext,
       currentPage: pageNum,
       current_page: pageNum,
@@ -961,9 +1176,10 @@ async function AnimeInfo(id) {
   };
 
   try {
-    const targetUrl = `${baseUrl}/${cleanId}/`;
+    const activeBase = await resolveActiveBaseUrl();
+    const targetUrl = `${activeBase}/${cleanId}/`;
     const res = await httpGet(targetUrl, {
-      headers: { Referer: `${baseUrl}/` },
+      headers: { Referer: `${activeBase}/` },
     });
     const html = typeof res.data === "string" ? res.data : "";
     if (!html) return info;
@@ -973,11 +1189,9 @@ async function AnimeInfo(id) {
     // 1. Extract title from page <title>
     const pageTitle = $("title").text().trim();
     if (pageTitle) {
-      info.title = pageTitle
-        .replace(/\s*[-–|]\s*HDHub4u.*$/i, "")
-        .replace(/&#0?38;/g, "&")
-        .replace(/&amp;/g, "&")
-        .trim();
+      info.title = decodeHtmlEntities(
+        pageTitle.replace(/\s*[-–|]\s*HDHub4u.*$/i, "").trim(),
+      );
     }
     if (!info.title) {
       info.title = $("h1").first().text().trim() || cleanId;
@@ -1174,6 +1388,7 @@ async function fetchEpisode(id, page = 1) {
  */
 async function resolvePlayDrive(embedUrl) {
   try {
+    const activeBase = await resolveActiveBaseUrl();
     let embedOrigin = "https://playdrive.vip";
     try {
       const u = new URL(embedUrl);
@@ -1182,7 +1397,7 @@ async function resolvePlayDrive(embedUrl) {
 
     const res = await httpGet(embedUrl, {
       headers: {
-        Referer: `${baseUrl}/`,
+        Referer: `${activeBase}/`,
       },
     });
     const html = typeof res.data === "string" ? res.data : "";
@@ -1327,6 +1542,7 @@ async function resolvePlayDrive(embedUrl) {
  */
 async function resolveHDStream4u(fileUrl) {
   try {
+    const activeBase = await resolveActiveBaseUrl();
     // Convert file URL to embed URL
     let embedUrl = fileUrl;
     if (fileUrl.includes("/file/")) {
@@ -1335,7 +1551,7 @@ async function resolveHDStream4u(fileUrl) {
 
     const res = await httpGet(embedUrl, {
       headers: {
-        Referer: `${baseUrl}/`,
+        Referer: `${activeBase}/`,
       },
     });
     const html = typeof res.data === "string" ? res.data : "";
@@ -1419,18 +1635,19 @@ async function fetchEpisodeSources(episodeId, category = null) {
   const subtitles = [];
 
   try {
+    const activeBase = await resolveActiveBaseUrl();
     const cleanId = cleanSlug(episodeId);
     if (!cleanId) return { sources, subtitles };
 
     // Register stream headers for StrawVerse proxy & MPV player
     if (typeof _global.registerStreamHeaders === "function") {
       _global.registerStreamHeaders("playdrive.vip", {
-        Referer: `${baseUrl}/`,
-        Origin: baseUrl,
+        Referer: `${activeBase}/`,
+        Origin: activeBase,
       });
       _global.registerStreamHeaders("play4u.org", {
-        Referer: `${baseUrl}/`,
-        Origin: baseUrl,
+        Referer: `${activeBase}/`,
+        Origin: activeBase,
       });
       _global.registerStreamHeaders("gothamnet.vip", {
         Referer: "https://playdrive.vip/",
@@ -1441,7 +1658,7 @@ async function fetchEpisodeSources(episodeId, category = null) {
         Origin: "https://play4u.org",
       });
       _global.registerStreamHeaders("hdstream4u.com", {
-        Referer: `${baseUrl}/`,
+        Referer: `${activeBase}/`,
       });
       _global.registerStreamHeaders("acek-cdn.com", {
         Referer: "https://hdstream4u.com/",
@@ -1482,9 +1699,9 @@ async function fetchEpisodeSources(episodeId, category = null) {
     }
 
     // Fetch the detail page to find watch links
-    const targetUrl = `${baseUrl}/${postSlug}/`;
+    const targetUrl = `${activeBase}/${postSlug}/`;
     const res = await httpGet(targetUrl, {
-      headers: { Referer: `${baseUrl}/` },
+      headers: { Referer: `${activeBase}/` },
     });
     const html = typeof res.data === "string" ? res.data : "";
     if (!html) return { sources, subtitles };
@@ -1587,11 +1804,12 @@ async function fetchRecentEpisodes(page = 1) {
   let totalPages = 974; // HDHub4u has ~974 pages
 
   try {
+    const activeBase = await resolveActiveBaseUrl();
     const targetUrl =
-      pageNum === 1 ? `${baseUrl}/` : `${baseUrl}/page/${pageNum}/`;
+      pageNum === 1 ? `${activeBase}/` : `${activeBase}/page/${pageNum}/`;
 
     const res = await httpGet(targetUrl, {
-      headers: { Referer: `${baseUrl}/` },
+      headers: { Referer: `${activeBase}/` },
     });
     const html = typeof res.data === "string" ? res.data : "";
     if (!html) {
@@ -1630,10 +1848,7 @@ async function fetchRecentEpisodes(page = 1) {
           $item.find("a").first().attr("title") ||
           "";
       }
-      title = title
-        .replace(/&#0?38;/g, "&")
-        .replace(/&amp;/g, "&")
-        .trim();
+      title = decodeHtmlEntities(title).trim();
 
       // Image from figure img
       const img =
@@ -1712,8 +1927,10 @@ function getHeaders(targetUrl) {
 
 module.exports = {
   name: "hdhub4u",
-  version: "1.0.8",
-  baseUrl,
+  version: "1.0.9",
+  get baseUrl() {
+    return baseUrl;
+  },
   headerRules,
   subrequestHeaders,
   bypassDomains,
