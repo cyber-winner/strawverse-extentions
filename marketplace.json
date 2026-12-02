@@ -139,7 +139,7 @@
     },
     {
       "name": "hdhub4u",
-      "version": "1.0.9",
+      "version": "1.0.10",
       "description": "Bollywood, Hollywood, and web series streaming in Hindi Dubbed and Dual Audio.",
       "MinAppVersion": "12.0.2",
       "disabled": false
@@ -176,7 +176,7 @@
     },
     {
       "name": "hdhub4u",
-      "version": "1.0.9",
+      "version": "1.0.10",
       "description": "Bollywood, Hollywood, and web series streaming in Hindi Dubbed and Dual Audio.",
       "MinAppVersion": "12.0.2",
       "disabled": false

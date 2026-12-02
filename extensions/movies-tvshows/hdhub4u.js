@@ -280,6 +280,28 @@ function nodeHttpsStreamAdapter(config) {
   });
 }
 
+const dynamicMediaHosts = new Set();
+
+function registerMediaHostHeaders(mediaUrl, refererOrigin) {
+  if (!mediaUrl || !refererOrigin) return;
+  try {
+    const streamHost = new URL(mediaUrl).hostname.toLowerCase();
+    if (!streamHost) return;
+    dynamicMediaHosts.add(streamHost);
+    const origin = refererOrigin.replace(/\/+$/, "");
+    const headers = {
+      Referer: `${origin}/`,
+      Origin: origin,
+    };
+    if (typeof _global.registerStreamHeaders === "function") {
+      _global.registerStreamHeaders(streamHost, headers);
+    }
+    if (typeof _global.registerSubrequestHeaders === "function") {
+      _global.registerSubrequestHeaders(streamHost, headers);
+    }
+  } catch (_) {}
+}
+
 function installStreamProxyInterceptor() {
   if (!global.axios || !global.axios.interceptors?.request) return;
 
@@ -296,13 +318,31 @@ function installStreamProxyInterceptor() {
       (config) => {
         try {
           const urlStr = String(config.url || "").toLowerCase();
+          let hostMatchDynamic = false;
+          if (urlStr.startsWith("http") && dynamicMediaHosts.size > 0) {
+            try {
+              hostMatchDynamic = dynamicMediaHosts.has(
+                new URL(urlStr).hostname.toLowerCase(),
+              );
+            } catch (_) {}
+          }
           const isMediaStream =
+            hostMatchDynamic ||
             config.responseType === "stream" ||
             urlStr.includes(".m3u8") ||
             urlStr.includes(".ts") ||
             urlStr.includes(".m4s") ||
             urlStr.includes(".mp4") ||
+            urlStr.includes(".vtt") ||
+            urlStr.includes(".srt") ||
+            urlStr.includes(".ass") ||
+            urlStr.includes(".ssa") ||
+            urlStr.includes("/vtt/") ||
+            urlStr.includes("/hls2/") ||
             urlStr.includes("#video.mp4") ||
+            urlStr.includes("acek-cdn") ||
+            urlStr.includes("dramiyos-cdn") ||
+            urlStr.includes("radiantgroveproduction") ||
             urlStr.includes("gothamnet") ||
             urlStr.includes("uprising") ||
             urlStr.includes("furiosamedia") ||
@@ -311,6 +351,8 @@ function installStreamProxyInterceptor() {
             urlStr.includes("play4u") ||
             urlStr.includes("hdstream") ||
             urlStr.includes("streamwish") ||
+            urlStr.includes("flaswish") ||
+            urlStr.includes("strwish") ||
             urlStr.includes("streamtape") ||
             urlStr.includes("mixdrop") ||
             urlStr.includes("filelions") ||
@@ -551,7 +593,12 @@ async function httpGet(url, options = {}) {
   const isSearchApi = String(url).includes("search.pingora.fyi");
   if (_global.axios) {
     try {
-      const axiosRes = await _global.axios.get(url, options);
+      const axiosOpts = {
+        ...options,
+        strawverseDirectHttp: true,
+        _forceNativeBridge: false,
+      };
+      const axiosRes = await _global.axios.get(url, axiosOpts);
       let data = axiosRes.data;
       if (isSearchApi && typeof data === "string") {
         try {
@@ -1437,21 +1484,7 @@ async function resolvePlayDrive(embedUrl) {
         }
 
         // Dynamically register stream and subrequest headers for the specific CDN host
-        try {
-          const streamHost = new URL(m3u8Url).hostname;
-          if (typeof _global.registerStreamHeaders === "function") {
-            _global.registerStreamHeaders(streamHost, {
-              Referer: `${embedOrigin}/`,
-              Origin: embedOrigin,
-            });
-          }
-          if (typeof _global.registerSubrequestHeaders === "function") {
-            _global.registerSubrequestHeaders(streamHost, {
-              Referer: `${embedOrigin}/`,
-              Origin: embedOrigin,
-            });
-          }
-        } catch (_) {}
+        registerMediaHostHeaders(m3u8Url, embedOrigin);
 
         // Build quality label from available qualities
         const qualityLabels = (stream.qualities || [])
@@ -1486,21 +1519,7 @@ async function resolvePlayDrive(embedUrl) {
             : `${videoUrl}?ext=.m3u8`;
         }
 
-        try {
-          const streamHost = new URL(videoUrl).hostname;
-          if (typeof _global.registerStreamHeaders === "function") {
-            _global.registerStreamHeaders(streamHost, {
-              Referer: `${embedOrigin}/`,
-              Origin: embedOrigin,
-            });
-          }
-          if (typeof _global.registerSubrequestHeaders === "function") {
-            _global.registerSubrequestHeaders(streamHost, {
-              Referer: `${embedOrigin}/`,
-              Origin: embedOrigin,
-            });
-          }
-        } catch (_) {}
+        registerMediaHostHeaders(videoUrl, embedOrigin);
 
         results.push({
           url: videoUrl,
@@ -1572,21 +1591,7 @@ async function resolveHDStream4u(fileUrl) {
       .replace(/\\&/g, "&");
 
     // Dynamically register stream and subrequest headers for the specific CDN host
-    try {
-      const streamHost = new URL(m3u8Url).hostname;
-      if (typeof _global.registerStreamHeaders === "function") {
-        _global.registerStreamHeaders(streamHost, {
-          Referer: "https://hdstream4u.com/",
-          Origin: "https://hdstream4u.com",
-        });
-      }
-      if (typeof _global.registerSubrequestHeaders === "function") {
-        _global.registerSubrequestHeaders(streamHost, {
-          Referer: "https://hdstream4u.com/",
-          Origin: "https://hdstream4u.com",
-        });
-      }
-    } catch (_) {}
+    registerMediaHostHeaders(m3u8Url, "https://hdstream4u.com");
 
     // Extract subtitle VTT URL
     const subtitles = [];
@@ -1594,6 +1599,7 @@ async function resolveHDStream4u(fileUrl) {
       /["'](https?:\/\/[^"'\\]+\.vtt[^"'\\]*?)["']/,
     );
     if (vttMatch) {
+      registerMediaHostHeaders(vttMatch[1], "https://hdstream4u.com");
       subtitles.push({
         lang: "English",
         url: vttMatch[1],
@@ -1927,7 +1933,7 @@ function getHeaders(targetUrl) {
 
 module.exports = {
   name: "hdhub4u",
-  version: "1.0.9",
+  version: "1.0.10",
   get baseUrl() {
     return baseUrl;
   },
