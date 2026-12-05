@@ -2,7 +2,7 @@
  * StrawVerse Extension - HDHub4u Scraper
  * Bollywood, Hollywood, South Indian Movies & TV Shows in Hindi Dubbed, Dual Audio
  * Supports multi-quality HLS streams with multiple audio tracks and subtitles.
- * Based on https://new14.hdhub4u.cl/ and StrawVerse Extension Specification.
+ * Based on https://new17.hdhub4u.cl/ and StrawVerse Extension Specification.
  */
 
 const cheerio = require("cheerio");
@@ -10,156 +10,519 @@ const https = require("https");
 const http = require("http");
 const zlib = require("zlib");
 
+const DEFAULT_CHROME_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+// Pooled IPv4 keep-alive agents avoid Android Node 18 IPv6 stalls and repeated TLS handshakes.
+const httpKeepAliveAgent = new http.Agent({
+  keepAlive: true,
+  keepAliveMsecs: 15000,
+  maxSockets: 16,
+  maxFreeSockets: 8,
+  family: 4,
+});
+const httpsKeepAliveAgent = new https.Agent({
+  keepAlive: true,
+  keepAliveMsecs: 15000,
+  maxSockets: 16,
+  maxFreeSockets: 8,
+  family: 4,
+});
+const httpFreshAgent = new http.Agent({ keepAlive: false, family: 4 });
+const httpsFreshAgent = new https.Agent({ keepAlive: false, family: 4 });
+const httpAnyFamilyAgent = new http.Agent({ keepAlive: false });
+const httpsAnyFamilyAgent = new https.Agent({ keepAlive: false });
+
+const SHARED_MULTI_TENANT_SUFFIXES = new Set([
+  "workers.dev",
+  "pages.dev",
+  "r2.dev",
+  "github.io",
+  "cloudfront.net",
+  "googleapis.com",
+  "fastly.net",
+  "akamaized.net",
+  "herokuapp.com",
+  "vercel.app",
+  "netlify.app",
+]);
+
+const STATIC_HOST_REFERER_RULES = [
+  {
+    test: (h, p) =>
+      h.includes("play4u") || h.includes("uprising"),
+    headers: { Referer: "https://play4u.org/", Origin: "https://play4u.org" },
+  },
+  {
+    test: (h, p) =>
+      h.includes("playdrive") ||
+      h.includes("gothamnet") ||
+      h.includes("furiosamedia") ||
+      p.includes("/range/"),
+    headers: { Referer: "https://playdrive.vip/", Origin: "https://playdrive.vip" },
+  },
+  {
+    test: (h, p) =>
+      h.includes("hdstream4u") ||
+      h.includes("acek-cdn") ||
+      h.includes("dramiyos") ||
+      h.includes("radiantgroveproduction") ||
+      p.includes("/hls2/"),
+    headers: { Referer: "https://hdstream4u.com/", Origin: "https://hdstream4u.com" },
+  },
+  {
+    test: (h) => h.includes("vidrift") || h.includes("hakunaymatata"),
+    headers: { Referer: "https://embed.vidrift.in/", Origin: "https://embed.vidrift.in" },
+  },
+  {
+    test: (h) => h.includes("vidly") || h.includes("rousav"),
+    headers: { Referer: "https://vidly.pro/", Origin: "https://vidly.pro" },
+  },
+  {
+    test: (h) => h.includes("vidbolt"),
+    headers: { Referer: "https://vidbolt.xyz/", Origin: "https://vidbolt.xyz" },
+  },
+  {
+    test: (h) => h.includes("cinezo"),
+    headers: { Referer: "https://player.cinezo.live/", Origin: "https://player.cinezo.live" },
+  },
+  {
+    test: (h) => h.includes("vidy"),
+    headers: { Referer: "https://www.vidy.st/", Origin: "https://www.vidy.st" },
+  },
+  {
+    test: (h) => h.includes("lightspeed"),
+    headers: { Referer: "https://cinejoy.live/", Origin: "https://cinejoy.live" },
+  },
+  {
+    test: (h) => h.includes("vidbasic"),
+    headers: { Referer: "https://vidbasic.top/", Origin: "https://vidbasic.top" },
+  },
+  {
+    test: (h) => h.includes("vidmoly"),
+    headers: { Referer: "https://vidmoly.org/", Origin: "https://vidmoly.org" },
+  },
+  {
+    test: (h) => h.includes("mixdrop"),
+    headers: { Referer: "https://mixdrop.ag/" },
+  },
+  {
+    test: (h) => h.includes("streamtape") || h.includes("watchadsontape"),
+    headers: { Referer: "https://streamtape.com/" },
+  },
+  {
+    test: (h) =>
+      h.includes("streamwish") || h.includes("flaswish") || h.includes("strwish"),
+    headers: { Referer: "https://streamwish.to/" },
+  },
+  {
+    test: (h) => h.includes("nekomux"),
+    headers: { Referer: "https://player.nekomux.com/", Origin: "https://player.nekomux.com" },
+  },
+  {
+    test: (h) => h.includes("reanime"),
+    headers: { Referer: "https://reanime.to/", Origin: "https://reanime.to" },
+  },
+  {
+    test: (h) => h.includes("1hanime"),
+    headers: { Referer: "https://1hanime.com/", Origin: "https://1hanime.com" },
+  },
+  {
+    test: (h) => h.includes("bingr"),
+    headers: { Referer: "https://bingr.one/", Origin: "https://bingr.one" },
+  },
+];
+
+const MEDIA_URL_TOKENS = [
+  ".m3u8",
+  ".ts",
+  ".m4s",
+  ".mp4",
+  ".m4a",
+  ".aac",
+  ".key",
+  ".vtt",
+  ".srt",
+  ".ass",
+  ".ssa",
+  "/vtt/",
+  "/hls2/",
+  "/range/",
+  "/seg-",
+  "#video.mp4",
+  "acek-cdn",
+  "dramiyos-cdn",
+  "radiantgroveproduction",
+  "gothamnet",
+  "uprising",
+  "furiosamedia",
+  "playdrive",
+  "play4u",
+  "hdstream",
+  "streamwish",
+  "flaswish",
+  "strwish",
+  "streamtape",
+  "mixdrop",
+  "filelions",
+  "vidbasic",
+  "vidmoly",
+  "sssrr.org",
+  "abyss",
+  "nekomux",
+  "flixcloud",
+  "rundowncdn",
+  "fetch9",
+  "r2.1hanime.com",
+  "htstreaming.com",
+  "nhplayer.com",
+  "vidrift",
+  "hakunaymatata",
+  "rousav",
+  "vidbolt",
+  "cinezo",
+  "vidy",
+  "lightspeed",
+  "vidly",
+];
+
+const dynamicMediaHosts = new Set();
+const dynamicHostHeaders = new Map();
+
+function getRegistrableDomain(hostname) {
+  const parts = String(hostname || "").toLowerCase().split(".").filter(Boolean);
+  if (parts.length < 3 || /^\d+\.\d+\.\d+\.\d+$/.test(hostname)) return null;
+  const parent = parts.slice(-2).join(".");
+  if (SHARED_MULTI_TENANT_SUFFIXES.has(parent) || parent.length <= 5) return null;
+  return parent;
+}
+
+function registerMediaHostHeaders(mediaUrl, refererOrigin) {
+  if (!mediaUrl || !refererOrigin) return;
+  try {
+    const streamHost = new URL(mediaUrl).hostname.toLowerCase();
+    if (!streamHost) return;
+    const origin = refererOrigin.replace(/\/+$/, "");
+    const headers = {
+      Referer: `${origin}/`,
+      Origin: origin,
+    };
+
+    const hostsToRegister = [streamHost];
+    const parentDomain = getRegistrableDomain(streamHost);
+    if (parentDomain) hostsToRegister.push(parentDomain);
+
+    for (const h of hostsToRegister) {
+      dynamicMediaHosts.add(h);
+      dynamicHostHeaders.set(h, headers);
+      if (typeof _global.registerStreamHeaders === "function") {
+        _global.registerStreamHeaders(h, headers);
+      }
+      if (typeof _global.registerSubrequestHeaders === "function") {
+        _global.registerSubrequestHeaders(h, headers);
+      }
+    }
+  } catch (_) {}
+}
+
+function getHeaderCaseInsensitive(headers, name) {
+  if (!headers || typeof headers !== "object") return "";
+  const target = name.toLowerCase();
+  for (const k of Object.keys(headers)) {
+    if (k.toLowerCase() === target && headers[k]) {
+      return String(headers[k]);
+    }
+  }
+  return "";
+}
+
+function isHostDynamicallyRegistered(hostname) {
+  if (!hostname || dynamicMediaHosts.size === 0) return false;
+  if (dynamicMediaHosts.has(hostname)) return true;
+  const parent = getRegistrableDomain(hostname);
+  return Boolean(parent && dynamicMediaHosts.has(parent));
+}
+
+function isMediaStreamRequest(urlStr, config = null) {
+  if (config?.responseType === "stream") return true;
+  const lower = String(urlStr || "").toLowerCase();
+  if (!lower) return false;
+
+  if (lower.startsWith("http") && dynamicMediaHosts.size > 0) {
+    try {
+      const hostname = new URL(lower).hostname.toLowerCase();
+      if (isHostDynamicallyRegistered(hostname)) return true;
+    } catch (_) {}
+  }
+
+  for (const token of MEDIA_URL_TOKENS) {
+    if (lower.includes(token)) return true;
+  }
+
+  const refLower = getHeaderCaseInsensitive(config?.headers, "referer").toLowerCase();
+  if (
+    refLower.includes("hdstream4u") ||
+    refLower.includes("playdrive") ||
+    refLower.includes("play4u")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function buildAdapterHeaders(u, rawHeaders, isStreamResponse) {
+  const flatHeaders = {};
+  if (rawHeaders) {
+    if (typeof rawHeaders.toJSON === "function") {
+      Object.assign(flatHeaders, rawHeaders.toJSON());
+    } else {
+      Object.assign(flatHeaders, rawHeaders);
+    }
+  }
+
+  let callerReferer = null;
+  let callerOrigin = null;
+  for (const k of Object.keys(flatHeaders)) {
+    const lk = k.toLowerCase();
+    if (lk === "referer") callerReferer = flatHeaders[k];
+    if (lk === "origin") callerOrigin = flatHeaders[k];
+    if (
+      lk === "user-agent" ||
+      lk === "referer" ||
+      lk === "origin" ||
+      lk === "host" ||
+      lk === "accept-encoding"
+    ) {
+      delete flatHeaders[k];
+    }
+  }
+
+  flatHeaders["Host"] = u.host;
+  flatHeaders["User-Agent"] = DEFAULT_CHROME_UA;
+  if (!isStreamResponse) {
+    // Enable gzip/br so large 270KB+ variant m3u8 playlists download in ~300ms instead of stalling >10s.
+    flatHeaders["Accept-Encoding"] = "gzip, deflate, br";
+  }
+
+  const hostLower = u.hostname.toLowerCase();
+  const pathLower = u.pathname.toLowerCase();
+
+  if (callerReferer) {
+    flatHeaders["Referer"] = callerReferer;
+    flatHeaders["Origin"] = callerOrigin || callerReferer.replace(/\/+$/, "");
+  } else {
+    const dynHeaders =
+      dynamicHostHeaders.get(hostLower) ||
+      (() => {
+        const parent = getRegistrableDomain(hostLower);
+        return parent ? dynamicHostHeaders.get(parent) : null;
+      })();
+
+    if (dynHeaders) {
+      flatHeaders["Referer"] = dynHeaders.Referer;
+      if (dynHeaders.Origin) flatHeaders["Origin"] = dynHeaders.Origin;
+    } else if (hostLower.includes("pingora.fyi")) {
+      flatHeaders["Referer"] = `${baseUrl}/search.html`;
+      flatHeaders["Origin"] = baseUrl;
+      if (!flatHeaders["Accept"]) {
+        flatHeaders["Accept"] = "application/json, text/plain, */*";
+      }
+    } else {
+      let matchedRule = null;
+      for (const rule of STATIC_HOST_REFERER_RULES) {
+        if (rule.test(hostLower, pathLower)) {
+          matchedRule = rule.headers;
+          break;
+        }
+      }
+      if (matchedRule) {
+        flatHeaders["Referer"] = matchedRule.Referer;
+        if (matchedRule.Origin) flatHeaders["Origin"] = matchedRule.Origin;
+      } else {
+        flatHeaders["Referer"] = `${baseUrl}/`;
+      }
+    }
+  }
+
+  if (!flatHeaders["Accept"]) {
+    flatHeaders["Accept"] = "*/*";
+  }
+  return flatHeaders;
+}
+
+function selectHttpAgent(isHttps, attempt, disableIPv4) {
+  if (disableIPv4) {
+    return isHttps ? httpsAnyFamilyAgent : httpAnyFamilyAgent;
+  }
+  if (attempt === 0) {
+    return isHttps ? httpsKeepAliveAgent : httpKeepAliveAgent;
+  }
+  return isHttps ? httpsFreshAgent : httpFreshAgent;
+}
+
+function isIPv4UnreachableError(err) {
+  const code = String(err?.code || "").toUpperCase();
+  return (
+    code === "ENETUNREACH" ||
+    code === "EHOSTUNREACH" ||
+    code === "EADDRNOTAVAIL" ||
+    code === "ENOTFOUND"
+  );
+}
+
+function isRetryableError(err) {
+  if (!err) return false;
+  if (err.code === "ERR_CANCELED" || err.name === "AbortError") return false;
+  const status = err.status || err.response?.status;
+  if (status && status !== 502 && status !== 503 && status !== 504 && status !== 429) {
+    return false;
+  }
+  const code = String(err.code || "").toUpperCase();
+  if (
+    code === "ETIMEDOUT" ||
+    code === "ESOCKETTIMEDOUT" ||
+    code === "ECONNRESET" ||
+    code === "EPIPE" ||
+    code === "ECONNABORTED" ||
+    code === "EAI_AGAIN" ||
+    code === "ENETUNREACH" ||
+    code === "EHOSTUNREACH" ||
+    code === "EADDRNOTAVAIL" ||
+    code === "ENOTFOUND" ||
+    code === "ECONNREFUSED"
+  ) {
+    return true;
+  }
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    msg.includes("timeout") ||
+    msg.includes("socket hang up") ||
+    msg.includes("aborted") ||
+    msg.includes("closed before") ||
+    msg.includes("status code 502") ||
+    msg.includes("status code 503") ||
+    msg.includes("status code 504")
+  );
+}
+
+function decompressBody(buf, contentEncoding) {
+  const enc = String(contentEncoding || "").toLowerCase();
+  try {
+    if (enc === "gzip") return zlib.gunzipSync(buf);
+    if (enc === "deflate") return zlib.inflateSync(buf);
+    if (enc === "br") return zlib.brotliDecompressSync(buf);
+  } catch (_) {}
+  return buf;
+}
+
+function appendConfigParams(urlStr, config) {
+  if (!config?.params || typeof config.params !== "object") return urlStr;
+  try {
+    const u = new URL(urlStr);
+    for (const [k, v] of Object.entries(config.params)) {
+      if (v !== undefined && v !== null && !u.searchParams.has(k)) {
+        u.searchParams.append(k, String(v));
+      }
+    }
+    return u.toString();
+  } catch (_) {
+    return urlStr;
+  }
+}
+
 function nodeHttpsStreamAdapter(config) {
-  return new Promise((resolve, reject) => {
-    function executeRequest(currentUrl, redirectCount = 0) {
+  const method = (config.method || "GET").toUpperCase();
+  const isMedia = isMediaStreamRequest(config.url, config);
+  const canRetry =
+    (method === "GET" || method === "HEAD" || method === "OPTIONS") &&
+    config.responseType !== "stream";
+  const maxAttempts = canRetry ? 3 : 1;
+  const initialUrl = appendConfigParams(config.url, config);
+
+  function executeAttempt(currentUrl, redirectCount, attempt, disableIPv4) {
+    return new Promise((resolve, reject) => {
       if (redirectCount > 5) {
         return reject(new Error("Too many redirects"));
       }
+      if (config.signal?.aborted) {
+        const cancelErr = new Error("canceled");
+        cancelErr.code = "ERR_CANCELED";
+        return reject(cancelErr);
+      }
+
+      let settled = false;
+      let req = null;
+      let headerTimer = null;
+      let overallTimer = null;
+      let abortListener = null;
+
+      function cleanupTimers() {
+        if (headerTimer) {
+          clearTimeout(headerTimer);
+          headerTimer = null;
+        }
+        if (overallTimer) {
+          clearTimeout(overallTimer);
+          overallTimer = null;
+        }
+        if (abortListener && config.signal?.removeEventListener) {
+          config.signal.removeEventListener("abort", abortListener);
+          abortListener = null;
+        }
+      }
+
+      function failOnce(err) {
+        if (settled) return;
+        settled = true;
+        cleanupTimers();
+        reject(err);
+      }
+
+      function succeedOnce(resp) {
+        if (settled) return;
+        settled = true;
+        cleanupTimers();
+        resolve(resp);
+      }
+
       try {
         const u = new URL(currentUrl);
-        const method = (config.method || "GET").toUpperCase();
-
-        const flatHeaders = {};
-        if (config.headers) {
-          if (typeof config.headers.toJSON === "function") {
-            Object.assign(flatHeaders, config.headers.toJSON());
-          } else {
-            Object.assign(flatHeaders, config.headers);
-          }
-        }
-
-        let callerReferer = null;
-        let callerOrigin = null;
-        for (const k of Object.keys(flatHeaders)) {
-          const lk = k.toLowerCase();
-          if (lk === "referer") callerReferer = flatHeaders[k];
-          if (lk === "origin") callerOrigin = flatHeaders[k];
-          if (
-            lk === "user-agent" ||
-            lk === "referer" ||
-            lk === "origin" ||
-            lk === "host" ||
-            lk === "accept-encoding"
-          ) {
-            delete flatHeaders[k];
-          }
-        }
-
-        flatHeaders["Host"] = u.hostname;
-        flatHeaders["User-Agent"] =
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
-        const hostLower = u.hostname.toLowerCase();
-        const pathLower = u.pathname.toLowerCase();
-
-        // 1. Honor caller-supplied Referer & Origin if passed
-        if (callerReferer) {
-          flatHeaders["Referer"] = callerReferer;
-          flatHeaders["Origin"] =
-            callerOrigin || callerReferer.replace(/\/+$/, "");
-        } else if (
-          hostLower.includes("playdrive") ||
-          hostLower.includes("play4u") ||
-          hostLower.includes("gothamnet") ||
-          hostLower.includes("uprising") ||
-          hostLower.includes("furiosamedia") ||
-          pathLower.includes("/range/")
-        ) {
-          const baseHost =
-            hostLower.includes("play4u") || hostLower.includes("uprising")
-              ? "https://play4u.org/"
-              : "https://playdrive.vip/";
-          flatHeaders["Referer"] = baseHost;
-          flatHeaders["Origin"] = baseHost.replace(/\/+$/, "");
-        } else if (
-          hostLower.includes("hdstream4u") ||
-          hostLower.includes("acek-cdn") ||
-          hostLower.includes("dramiyos")
-        ) {
-          flatHeaders["Referer"] = "https://hdstream4u.com/";
-          flatHeaders["Origin"] = "https://hdstream4u.com";
-        } else if (
-          hostLower.includes("vidrift") ||
-          hostLower.includes("hakunaymatata")
-        ) {
-          flatHeaders["Referer"] = "https://embed.vidrift.in/";
-          flatHeaders["Origin"] = "https://embed.vidrift.in";
-        } else if (hostLower.includes("vidly") || hostLower.includes("rousav")) {
-          flatHeaders["Referer"] = "https://vidly.pro/";
-          flatHeaders["Origin"] = "https://vidly.pro";
-        } else if (hostLower.includes("vidbolt")) {
-          flatHeaders["Referer"] = "https://vidbolt.xyz/";
-          flatHeaders["Origin"] = "https://vidbolt.xyz";
-        } else if (hostLower.includes("cinezo")) {
-          flatHeaders["Referer"] = "https://player.cinezo.live/";
-          flatHeaders["Origin"] = "https://player.cinezo.live";
-        } else if (hostLower.includes("vidy")) {
-          flatHeaders["Referer"] = "https://www.vidy.st/";
-          flatHeaders["Origin"] = "https://www.vidy.st";
-        } else if (hostLower.includes("lightspeed")) {
-          flatHeaders["Referer"] = "https://cinejoy.live/";
-          flatHeaders["Origin"] = "https://cinejoy.live";
-        } else if (hostLower.includes("vidbasic")) {
-          flatHeaders["Referer"] = "https://vidbasic.top/";
-          flatHeaders["Origin"] = "https://vidbasic.top";
-        } else if (hostLower.includes("vidmoly")) {
-          flatHeaders["Referer"] = "https://vidmoly.org/";
-          flatHeaders["Origin"] = "https://vidmoly.org";
-        } else if (hostLower.includes("mixdrop")) {
-          flatHeaders["Referer"] = "https://mixdrop.ag/";
-        } else if (
-          hostLower.includes("streamtape") ||
-          hostLower.includes("watchadsontape")
-        ) {
-          flatHeaders["Referer"] = "https://streamtape.com/";
-        } else if (
-          hostLower.includes("streamwish") ||
-          hostLower.includes("flaswish") ||
-          hostLower.includes("strwish")
-        ) {
-          flatHeaders["Referer"] = "https://streamwish.to/";
-        } else if (hostLower.includes("nekomux")) {
-          flatHeaders["Referer"] = "https://player.nekomux.com/";
-          flatHeaders["Origin"] = "https://player.nekomux.com";
-        } else if (hostLower.includes("reanime")) {
-          flatHeaders["Referer"] = "https://reanime.to/";
-          flatHeaders["Origin"] = "https://reanime.to";
-        } else if (hostLower.includes("1hanime")) {
-          flatHeaders["Referer"] = "https://1hanime.com/";
-          flatHeaders["Origin"] = "https://1hanime.com";
-        } else if (hostLower.includes("bingr")) {
-          flatHeaders["Referer"] = "https://bingr.one/";
-          flatHeaders["Origin"] = "https://bingr.one";
-        } else if (hostLower.includes("pingora.fyi")) {
-          flatHeaders["Referer"] = `${baseUrl}/search.html`;
-          flatHeaders["Origin"] = baseUrl;
-          if (!flatHeaders["Accept"]) {
-            flatHeaders["Accept"] = "application/json, text/plain, */*";
-          }
-        } else {
-          flatHeaders["Referer"] = `${baseUrl}/`;
-        }
-
-        if (!flatHeaders["Accept"]) {
-          flatHeaders["Accept"] = "*/*";
-        }
+        const isHttps = u.protocol === "https:";
+        const flatHeaders = buildAdapterHeaders(
+          u,
+          config.headers,
+          config.responseType === "stream",
+        );
 
         const reqOptions = {
           protocol: u.protocol,
           hostname: u.hostname,
-          port: u.port || (u.protocol === "https:" ? 443 : 80),
+          port: u.port || (isHttps ? 443 : 80),
           path: u.pathname + u.search,
-          method: method,
+          method,
           headers: flatHeaders,
+          agent: selectHttpAgent(isHttps, attempt, disableIPv4),
         };
 
-        const transport = u.protocol === "https:" ? https : http;
-        const req = transport.request(reqOptions, (res) => {
+        const transport = isHttps ? https : http;
+        const baseTimeout = Number(config.timeout) || 0;
+        // Raise inactivity timeout floor for media playlists/segments so unmodified StrawVerse 10s limit does not kill active chunks.
+        const idleTimeoutMs = isMedia
+          ? Math.max(baseTimeout, 18000)
+          : Math.max(baseTimeout, 15000);
+        const overallTimeoutMs = isMedia
+          ? Math.max(baseTimeout * 3, 45000)
+          : Math.max(baseTimeout * 2, 30000);
+
+        req = transport.request(reqOptions, (res) => {
+          if (headerTimer) {
+            clearTimeout(headerTimer);
+            headerTimer = null;
+          }
+
           const statusCode = res.statusCode || 200;
           const resHeaders = res.headers || {};
 
-          // Follow redirects automatically, but abort if redirected away to anti-bot traps
           if (
             (statusCode === 301 ||
               statusCode === 302 ||
@@ -169,20 +532,29 @@ function nodeHttpsStreamAdapter(config) {
             resHeaders.location
           ) {
             res.resume();
-            const nextUrl = new URL(resHeaders.location, currentUrl).toString();
-            const nextHost = new URL(nextUrl).hostname.toLowerCase();
-            if (
-              nextHost.includes("google.com") ||
-              nextHost.includes("recaptcha")
-            ) {
-              const err = new Error(
-                `Request rejected by upstream redirecting to ${nextHost}`
+            cleanupTimers();
+            settled = true;
+            try {
+              const nextUrl = new URL(resHeaders.location, currentUrl).toString();
+              const nextHost = new URL(nextUrl).hostname.toLowerCase();
+              if (
+                nextHost.includes("google.com") ||
+                nextHost.includes("recaptcha")
+              ) {
+                const err = new Error(
+                  `Request rejected by upstream redirecting to ${nextHost}`,
+                );
+                err.status = 403;
+                err.isAxiosError = true;
+                return reject(err);
+              }
+              return executeAttempt(nextUrl, redirectCount + 1, attempt, disableIPv4).then(
+                resolve,
+                reject,
               );
-              err.status = 403;
-              err.isAxiosError = true;
-              return reject(err);
+            } catch (redirErr) {
+              return reject(redirErr);
             }
-            return executeRequest(nextUrl, redirectCount + 1);
           }
 
           function createResponse(data) {
@@ -203,37 +575,48 @@ function nodeHttpsStreamAdapter(config) {
                 : statusCode >= 200 && statusCode < 300;
             if (!isValid) {
               const err = new Error(
-                `Request failed with status code ${statusCode}`
+                `Request failed with status code ${statusCode}`,
               );
               err.config = config;
               err.request = req;
               err.response = responseObj;
               err.status = statusCode;
               err.isAxiosError = true;
-              return reject(err);
+              return failOnce(err);
             }
-            resolve(responseObj);
+            succeedOnce(responseObj);
           }
 
           if (config.responseType === "stream" || method === "HEAD") {
-            const resp = createResponse(res);
-            return handleValidateStatus(resp);
+            if (overallTimer) {
+              clearTimeout(overallTimer);
+              overallTimer = null;
+            }
+            return handleValidateStatus(createResponse(res));
           }
 
           const chunks = [];
+          let endFired = false;
+
           res.on("data", (chunk) => chunks.push(chunk));
+          res.on("error", (err) => failOnce(err));
+          res.on("aborted", () =>
+            failOnce(new Error("Response aborted prematurely")),
+          );
+          res.on("close", () => {
+            if (!endFired && !settled) {
+              failOnce(new Error("Response closed before end"));
+            }
+          });
           res.on("end", () => {
-            let buf = Buffer.concat(chunks);
-            const enc = (resHeaders["content-encoding"] || "").toLowerCase();
-            try {
-              if (enc === "gzip") {
-                buf = zlib.gunzipSync(buf);
-              } else if (enc === "deflate") {
-                buf = zlib.inflateSync(buf);
-              } else if (enc === "br") {
-                buf = zlib.brotliDecompressSync(buf);
-              }
-            } catch (_) {}
+            endFired = true;
+            if (res.complete === false) {
+              return failOnce(new Error("Response closed before completion"));
+            }
+            let buf = decompressBody(
+              Buffer.concat(chunks),
+              resHeaders["content-encoding"],
+            );
 
             if (
               config.responseType === "arraybuffer" ||
@@ -243,24 +626,57 @@ function nodeHttpsStreamAdapter(config) {
             }
 
             const text = buf.toString("utf8");
+            if (config.responseType === "text") {
+              return handleValidateStatus(createResponse(text));
+            }
+
             let data = text;
             try {
               data = JSON.parse(text);
             } catch (_) {}
-
             handleValidateStatus(createResponse(data));
           });
         });
 
-        if (config.timeout && config.timeout > 0) {
-          req.setTimeout(config.timeout, () => {
-            req.destroy(new Error(`timeout of ${config.timeout}ms exceeded`));
-          });
+        if (config.signal?.addEventListener) {
+          abortListener = () => {
+            const cancelErr = new Error("canceled");
+            cancelErr.code = "ERR_CANCELED";
+            req.destroy(cancelErr);
+            failOnce(cancelErr);
+          };
+          config.signal.addEventListener("abort", abortListener, { once: true });
         }
 
-        req.on("error", (err) => {
-          reject(err);
+        // Catch silent server/socket stalls before first byte arrives (especially on reused keep-alive sockets).
+        const armHeaderTimeout = () => {
+          if (headerTimer || settled) return;
+          const ttfbMs = req.reusedSocket
+            ? 4500
+            : isMedia
+            ? Math.max(Math.min(idleTimeoutMs, 10000), 8000)
+            : idleTimeoutMs;
+          headerTimer = setTimeout(() => {
+            req.destroy(new Error(`timeout of ${ttfbMs}ms exceeded`));
+          }, ttfbMs);
+        };
+        if (req.socket) {
+          armHeaderTimeout();
+        } else {
+          req.once("socket", armHeaderTimeout);
+        }
+
+        req.setTimeout(idleTimeoutMs, () => {
+          req.destroy(new Error(`timeout of ${idleTimeoutMs}ms exceeded`));
         });
+
+        if (config.responseType !== "stream") {
+          overallTimer = setTimeout(() => {
+            req.destroy(new Error(`timeout of ${overallTimeoutMs}ms exceeded`));
+          }, overallTimeoutMs);
+        }
+
+        req.on("error", (err) => failOnce(err));
 
         if (config.data) {
           const body =
@@ -272,34 +688,34 @@ function nodeHttpsStreamAdapter(config) {
 
         req.end();
       } catch (e) {
-        reject(e);
+        failOnce(e);
+      }
+    });
+  }
+
+  return (async () => {
+    let lastError = null;
+    let disableIPv4 = false;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        return await executeAttempt(initialUrl, 0, attempt, disableIPv4);
+      } catch (err) {
+        lastError = err;
+        if (attempt + 1 >= maxAttempts || !isRetryableError(err)) {
+          throw err;
+        }
+        if (isIPv4UnreachableError(err)) {
+          disableIPv4 = true;
+        }
+        const status = err.status || err.response?.status;
+        const delayMs = status ? 300 : 120 * (attempt + 1);
+        await new Promise((r) => setTimeout(r, delayMs));
       }
     }
 
-    executeRequest(config.url);
-  });
-}
-
-const dynamicMediaHosts = new Set();
-
-function registerMediaHostHeaders(mediaUrl, refererOrigin) {
-  if (!mediaUrl || !refererOrigin) return;
-  try {
-    const streamHost = new URL(mediaUrl).hostname.toLowerCase();
-    if (!streamHost) return;
-    dynamicMediaHosts.add(streamHost);
-    const origin = refererOrigin.replace(/\/+$/, "");
-    const headers = {
-      Referer: `${origin}/`,
-      Origin: origin,
-    };
-    if (typeof _global.registerStreamHeaders === "function") {
-      _global.registerStreamHeaders(streamHost, headers);
-    }
-    if (typeof _global.registerSubrequestHeaders === "function") {
-      _global.registerSubrequestHeaders(streamHost, headers);
-    }
-  } catch (_) {}
+    throw lastError;
+  })();
 }
 
 function installStreamProxyInterceptor() {
@@ -318,64 +734,7 @@ function installStreamProxyInterceptor() {
       (config) => {
         try {
           const urlStr = String(config.url || "").toLowerCase();
-          let hostMatchDynamic = false;
-          if (urlStr.startsWith("http") && dynamicMediaHosts.size > 0) {
-            try {
-              hostMatchDynamic = dynamicMediaHosts.has(
-                new URL(urlStr).hostname.toLowerCase(),
-              );
-            } catch (_) {}
-          }
-          const isMediaStream =
-            hostMatchDynamic ||
-            config.responseType === "stream" ||
-            urlStr.includes(".m3u8") ||
-            urlStr.includes(".ts") ||
-            urlStr.includes(".m4s") ||
-            urlStr.includes(".mp4") ||
-            urlStr.includes(".vtt") ||
-            urlStr.includes(".srt") ||
-            urlStr.includes(".ass") ||
-            urlStr.includes(".ssa") ||
-            urlStr.includes("/vtt/") ||
-            urlStr.includes("/hls2/") ||
-            urlStr.includes("#video.mp4") ||
-            urlStr.includes("acek-cdn") ||
-            urlStr.includes("dramiyos-cdn") ||
-            urlStr.includes("radiantgroveproduction") ||
-            urlStr.includes("gothamnet") ||
-            urlStr.includes("uprising") ||
-            urlStr.includes("furiosamedia") ||
-            urlStr.includes("/range/") ||
-            urlStr.includes("playdrive") ||
-            urlStr.includes("play4u") ||
-            urlStr.includes("hdstream") ||
-            urlStr.includes("streamwish") ||
-            urlStr.includes("flaswish") ||
-            urlStr.includes("strwish") ||
-            urlStr.includes("streamtape") ||
-            urlStr.includes("mixdrop") ||
-            urlStr.includes("filelions") ||
-            urlStr.includes("vidbasic") ||
-            urlStr.includes("vidmoly") ||
-            urlStr.includes("sssrr.org") ||
-            urlStr.includes("abyss") ||
-            urlStr.includes("nekomux") ||
-            urlStr.includes("flixcloud") ||
-            urlStr.includes("rundowncdn") ||
-            urlStr.includes("fetch9") ||
-            urlStr.includes("r2.1hanime.com") ||
-            urlStr.includes("htstreaming.com") ||
-            urlStr.includes("nhplayer.com") ||
-            urlStr.includes("vidrift") ||
-            urlStr.includes("hakunaymatata") ||
-            urlStr.includes("rousav") ||
-            urlStr.includes("vidbolt") ||
-            urlStr.includes("cinezo") ||
-            urlStr.includes("vidy") ||
-            urlStr.includes("lightspeed") ||
-            urlStr.includes("vidly");
-
+          const isMediaStream = isMediaStreamRequest(urlStr, config);
           const isSearchApi = urlStr.includes("search.pingora.fyi");
           const isTarget =
             isMediaStream ||
@@ -390,10 +749,7 @@ function installStreamProxyInterceptor() {
           if (isTarget) {
             config.strawverseDirectHttp = true;
             config._forceNativeBridge = false;
-
-            if (isMediaStream || isSearchApi) {
-              config.adapter = nodeHttpsStreamAdapter;
-            }
+            config.adapter = nodeHttpsStreamAdapter;
           }
         } catch (_) {}
         return config;
@@ -1933,7 +2289,7 @@ function getHeaders(targetUrl) {
 
 module.exports = {
   name: "hdhub4u",
-  version: "1.0.10",
+  version: "1.0.11",
   get baseUrl() {
     return baseUrl;
   },
