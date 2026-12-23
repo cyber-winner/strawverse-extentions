@@ -354,7 +354,24 @@ function buildAdapterHeaders(u, rawHeaders, isStreamResponse) {
   const hostLower = u.hostname.toLowerCase();
   const pathLower = u.pathname.toLowerCase();
 
-  if (callerReferer) {
+  const isSelfReferer = (() => {
+    if (!callerReferer) return false;
+    try {
+      return new URL(callerReferer).hostname.toLowerCase() === hostLower;
+    } catch (_) {
+      return callerReferer.toLowerCase().includes(hostLower);
+    }
+  })();
+
+  if (hostLower.includes("pingora.fyi")) {
+    const safeOrigin =
+      callerOrigin && callerOrigin.includes("hdhub4u.")
+        ? callerOrigin.replace(/\/+$/, "")
+        : baseUrl;
+    flatHeaders["Referer"] = `${safeOrigin}/search.html`;
+    flatHeaders["Origin"] = safeOrigin;
+    flatHeaders["Accept"] = "application/json, text/plain, */*";
+  } else if (callerReferer && !isSelfReferer) {
     flatHeaders["Referer"] = callerReferer;
     flatHeaders["Origin"] = callerOrigin || callerReferer.replace(/\/+$/, "");
   } else {
@@ -1027,6 +1044,40 @@ const _global =
 
 async function httpGet(url, options = {}) {
   const isSearchApi = String(url).includes("search.pingora.fyi");
+  const timeoutMs = options.timeout || 15000;
+
+  // Call nodeHttpsStreamAdapter directly for Typesense search so Android global axios
+  // interceptors cannot overwrite Referer with a self-referer (causes HTTP 403).
+  if (isSearchApi) {
+    try {
+      const searchRes = await nodeHttpsStreamAdapter({
+        url,
+        method: "GET",
+        headers: {
+          Accept: "application/json, text/plain, */*",
+          "Accept-Language": "en-US,en;q=0.9",
+          ...(options.headers || {}),
+        },
+        timeout: timeoutMs,
+      });
+      let data = searchRes.data;
+      if (typeof data === "string") {
+        try {
+          data = JSON.parse(data);
+        } catch (_) {}
+      }
+      if (data && typeof data === "object" && Array.isArray(data.hits)) {
+        return {
+          data,
+          status: searchRes.status,
+          headers: searchRes.headers,
+        };
+      }
+    } catch (_) {
+      // Fall through to axios / fetch fallback below
+    }
+  }
+
   if (_global.axios) {
     try {
       const axiosOpts = {
@@ -1062,7 +1113,6 @@ async function httpGet(url, options = {}) {
     "Accept-Language": "en-US,en;q=0.9",
     ...(options.headers || {}),
   };
-  const timeoutMs = options.timeout || 15000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -3191,7 +3241,7 @@ function getHeaders(targetUrl) {
 
 module.exports = {
   name: "hdhub4u",
-  version: "1.0.12",
+  version: "1.0.13",
   get baseUrl() {
     return baseUrl;
   },
