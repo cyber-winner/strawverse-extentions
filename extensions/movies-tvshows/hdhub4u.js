@@ -839,32 +839,63 @@ try {
   installStreamProxyInterceptor();
 } catch (_) {}
 
-let baseUrl = "https://new18.hdhub4u.cl";
+let baseUrl = "https://new19.hdhub4u.cl";
 const BASE_URL_CANDIDATES = [
+  "https://new19.hdhub4u.cl",
   "https://new18.hdhub4u.cl",
   "https://new17.hdhub4u.cl",
-  "https://hdhub4u.eat",
-  "https://hdhub4u.hot",
   "https://new16.hdhub4u.cl",
+  "https://new15.hdhub4u.cl",
 ];
 let baseUrlResolvedAt = 0;
 const BASE_URL_TTL_MS = 30 * 60 * 1000;
 
-async function resolveActiveBaseUrl() {
-  if (baseUrlResolvedAt && Date.now() - baseUrlResolvedAt < BASE_URL_TTL_MS) {
+function isPortalLandingDomain(originOrUrl) {
+  try {
+    const h = new URL(originOrUrl).hostname.toLowerCase();
+    return /^hdhub4u\.(eat|hot|ec|mn|free|deal|tv|click|wiki)$/i.test(h);
+  } catch (_) {
+    return false;
+  }
+}
+
+function isValidContentHtml(html) {
+  if (!html || typeof html !== "string") return false;
+  return (
+    html.includes("page-body") ||
+    html.includes("entry-content") ||
+    html.includes("li class=\"thumb") ||
+    html.includes("thumb col-") ||
+    html.includes("recent-movies")
+  );
+}
+
+async function resolveActiveBaseUrl(forceRefresh = false) {
+  if (
+    !forceRefresh &&
+    !isPortalLandingDomain(baseUrl) &&
+    baseUrlResolvedAt &&
+    Date.now() - baseUrlResolvedAt < BASE_URL_TTL_MS
+  ) {
     return baseUrl;
   }
 
-  for (const candidate of [baseUrl, ...BASE_URL_CANDIDATES]) {
+  const seen = new Set();
+  const candidates = [baseUrl, ...BASE_URL_CANDIDATES].filter((c) => {
+    if (!c || seen.has(c) || isPortalLandingDomain(c)) return false;
+    seen.add(c);
+    return true;
+  });
+
+  for (const candidate of candidates) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), 8000);
       const res = await fetch(`${candidate}/`, {
         method: "GET",
         redirect: "follow",
         headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "User-Agent": DEFAULT_CHROME_UA,
           Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
         },
         signal: controller.signal,
@@ -872,7 +903,14 @@ async function resolveActiveBaseUrl() {
 
       if (res && res.status >= 200 && res.status < 400 && res.url) {
         const finalOrigin = new URL(res.url).origin;
-        if (finalOrigin.includes("hdhub4u.")) {
+        if (
+          finalOrigin.includes("hdhub4u.") &&
+          !isPortalLandingDomain(finalOrigin)
+        ) {
+          const body = await res.text().catch(() => "");
+          if (body && !isValidContentHtml(body)) {
+            continue;
+          }
           baseUrl = finalOrigin;
           baseUrlResolvedAt = Date.now();
           if (typeof headerRules !== "undefined" && Array.isArray(headerRules)) {
@@ -1709,13 +1747,21 @@ async function AnimeInfo(id) {
   };
 
   try {
-    const activeBase = await resolveActiveBaseUrl();
-    const targetUrl = `${activeBase}/${cleanId}/`;
-    const res = await httpGet(targetUrl, {
+    let activeBase = await resolveActiveBaseUrl();
+    let targetUrl = `${activeBase}/${cleanId}/`;
+    let res = await httpGet(targetUrl, {
       headers: { Referer: `${activeBase}/` },
     });
-    const html = typeof res.data === "string" ? res.data : "";
-    if (!html) return info;
+    let html = typeof res.data === "string" ? res.data : "";
+    if (!isValidContentHtml(html)) {
+      activeBase = await resolveActiveBaseUrl(true);
+      targetUrl = `${activeBase}/${cleanId}/`;
+      res = await httpGet(targetUrl, {
+        headers: { Referer: `${activeBase}/` },
+      });
+      html = typeof res.data === "string" ? res.data : "";
+    }
+    if (!html || !isValidContentHtml(html)) return info;
 
     const $ = cheerio.load(html);
 
@@ -3000,12 +3046,20 @@ async function fetchEpisodeSources(episodeId, category = null) {
     }
 
     // Fetch the detail page to find watch/download links
-    const targetUrl = `${activeBase}/${postSlug}/`;
-    const res = await httpGet(targetUrl, {
+    let targetUrl = `${activeBase}/${postSlug}/`;
+    let res = await httpGet(targetUrl, {
       headers: { Referer: `${activeBase}/` },
     });
-    const html = typeof res.data === "string" ? res.data : "";
-    if (!html) return { sources: [], subtitles };
+    let html = typeof res.data === "string" ? res.data : "";
+    if (!isValidContentHtml(html)) {
+      const refreshedBase = await resolveActiveBaseUrl(true);
+      targetUrl = `${refreshedBase}/${postSlug}/`;
+      res = await httpGet(targetUrl, {
+        headers: { Referer: `${refreshedBase}/` },
+      });
+      html = typeof res.data === "string" ? res.data : "";
+    }
+    if (!html || !isValidContentHtml(html)) return { sources: [], subtitles };
 
     const $ = cheerio.load(html);
     const parsedPost = extractPostLinkCandidates($);
@@ -3241,7 +3295,7 @@ function getHeaders(targetUrl) {
 
 module.exports = {
   name: "hdhub4u",
-  version: "1.0.13",
+  version: "1.0.14",
   get baseUrl() {
     return baseUrl;
   },
